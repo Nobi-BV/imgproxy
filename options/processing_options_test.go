@@ -2,6 +2,7 @@ package options
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -80,6 +81,63 @@ func (s *ProcessingOptionsTestSuite) TestParseBase64URLWithReplacement() {
 	s.Require().NoError(err)
 	s.Require().Equal("http://images.dev/lorem/dolor/ipsum.jpg?param=value", imageURL)
 	s.Require().Equal(imagetype.PNG, po.Format)
+}
+
+// Built by the imgproxy Ruby gem (imgproxy.rb) with this key and the IV
+// "0123456789abcdef", so the format matches the one clients produce.
+const gemEncryptedSourceURL = "MDEyMzQ1Njc4OWFi/Y2RlZtdeInk96HH_/jGfAPagTdX4iVvgb/tbx96HunUUd6cydB/79DGmveQFhnlrp7m/NJanvRc3YjmzE9El/o4gU9b_wVp8nPcxb/Jq-bNUEu769KF6fF/F-9eJlWL1IWRM2tI/vggZa8Gtcst9y13K/7bzUp4eYOi4.png"
+
+func (s *ProcessingOptionsTestSuite) setSourceURLEncryptionKey() {
+	key, err := hex.DecodeString("1eb5b0e971ad7f45324c1bb15c947cb207c43152fa5c6c7f35c4f36e0c18e0f1")
+	s.Require().NoError(err)
+	config.SourceURLEncryptionKey = key
+}
+
+func (s *ProcessingOptionsTestSuite) TestParseEncryptedURL() {
+	s.setSourceURLEncryptionKey()
+
+	path := "/size:100:100/enc/" + gemEncryptedSourceURL
+	po, imageURL, err := ParsePath(path, make(http.Header))
+
+	s.Require().NoError(err)
+	s.Require().Equal("https://bucket.s3.eu-central-1.amazonaws.com/images/1/a.jpeg?X-Amz-Signature=abc&X-Amz-Expires=3600", imageURL)
+	s.Require().Equal(imagetype.PNG, po.Format)
+}
+
+func (s *ProcessingOptionsTestSuite) TestParseEncryptedURLWithoutExtension() {
+	s.setSourceURLEncryptionKey()
+
+	path := "/size:100:100/enc/" + strings.TrimSuffix(gemEncryptedSourceURL, ".png")
+	po, imageURL, err := ParsePath(path, make(http.Header))
+
+	s.Require().NoError(err)
+	s.Require().Equal("https://bucket.s3.eu-central-1.amazonaws.com/images/1/a.jpeg?X-Amz-Signature=abc&X-Amz-Expires=3600", imageURL)
+	s.Require().Equal(imagetype.Unknown, po.Format)
+}
+
+func (s *ProcessingOptionsTestSuite) TestParseEncryptedURLWithoutKey() {
+	path := "/size:100:100/enc/" + gemEncryptedSourceURL
+	_, _, err := ParsePath(path, make(http.Header))
+
+	s.Require().Error(err)
+}
+
+func (s *ProcessingOptionsTestSuite) TestParseEncryptedURLWithAnotherKey() {
+	config.SourceURLEncryptionKey = []byte("0123456789abcdef0123456789abcdef")
+
+	path := "/size:100:100/enc/" + gemEncryptedSourceURL
+	_, imageURL, err := ParsePath(path, make(http.Header))
+
+	s.Require().Error(err, "decrypted to %q", imageURL)
+}
+
+func (s *ProcessingOptionsTestSuite) TestParseEncryptedURLTooShort() {
+	s.setSourceURLEncryptionKey()
+
+	path := "/size:100:100/enc/MDEyMzQ1Njc4OWFiY2RlZg"
+	_, _, err := ParsePath(path, make(http.Header))
+
+	s.Require().Error(err)
 }
 
 func (s *ProcessingOptionsTestSuite) TestParsePlainURL() {

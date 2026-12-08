@@ -91,6 +91,8 @@ var (
 	SignatureSize     int
 	TrustedSignatures []string
 
+	SourceURLEncryptionKey []byte
+
 	Secret string
 
 	AllowOrigin string
@@ -307,6 +309,8 @@ func Reset() {
 	Salts = make([][]byte, 0)
 	SignatureSize = 32
 	TrustedSignatures = make([]string, 0)
+
+	SourceURLEncryptionKey = nil
 
 	Secret = ""
 
@@ -564,6 +568,9 @@ func Configure() error {
 		return err
 	}
 	configurators.Int(&SignatureSize, "IMGPROXY_SIGNATURE_SIZE")
+	if err := configurators.Hex(&SourceURLEncryptionKey, "IMGPROXY_SOURCE_URL_ENCRYPTION_KEY"); err != nil {
+		return err
+	}
 	configurators.StringSlice(&TrustedSignatures, "IMGPROXY_TRUSTED_SIGNATURES")
 
 	if len(keyPath) > 0 {
@@ -714,6 +721,10 @@ func Configure() error {
 
 	if SignatureSize < 1 || SignatureSize > 32 {
 		return fmt.Errorf("Signature size should be within 1 and 32, now - %d\n", SignatureSize)
+	}
+
+	if l := len(SourceURLEncryptionKey); l != 0 && l != 16 && l != 24 && l != 32 {
+		return fmt.Errorf("Source URL encryption key should be 16, 24 or 32 bytes long, now - %d\n", l)
 	}
 
 	if len(Bind) == 0 {

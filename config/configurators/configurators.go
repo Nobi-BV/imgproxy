@@ -179,6 +179,19 @@ func ImageTypesQuality(m map[imagetype.Type]int, name string) error {
 	return nil
 }
 
+func Hex(b *[]byte, name string) error {
+	if env := os.Getenv(name); len(env) > 0 {
+		key, err := hex.DecodeString(env)
+		if err != nil {
+			return fmt.Errorf("%s expected to be a hex-encoded string\n", name)
+		}
+
+		*b = key
+	}
+
+	return nil
+}
+
 func HexSlice(b *[][]byte, name string) error {
 	var err error
 
