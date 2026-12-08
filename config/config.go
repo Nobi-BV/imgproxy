@@ -723,8 +723,8 @@ func Configure() error {
 		return fmt.Errorf("Signature size should be within 1 and 32, now - %d\n", SignatureSize)
 	}
 
-	if l := len(SourceURLEncryptionKey); l != 0 && l != 16 && l != 24 && l != 32 {
-		return fmt.Errorf("Source URL encryption key should be 16, 24 or 32 bytes long, now - %d\n", l)
+	if err := validateSourceURLEncryption(); err != nil {
+		return err
 	}
 
 	if len(Bind) == 0 {
@@ -867,6 +867,34 @@ func Configure() error {
 
 	if BufferPoolCalibrationThreshold < 64 {
 		return errors.New("Buffer pool calibration threshold should be greater than or equal to 64")
+	}
+
+	return nil
+}
+
+// Encrypted source URLs carry no MAC, so only the URL signature keeps an
+// attacker from probing the decryption with altered URLs, and the decrypted
+// URL must not reach the response.
+func validateSourceURLEncryption() error {
+	l := len(SourceURLEncryptionKey)
+	if l == 0 {
+		return nil
+	}
+
+	if l != 16 && l != 24 && l != 32 {
+		return fmt.Errorf("Source URL encryption key should be 16, 24 or 32 bytes long, now - %d\n", l)
+	}
+
+	if len(Keys) == 0 {
+		return errors.New("Source URL encryption needs IMGPROXY_KEY and IMGPROXY_SALT, so that only signed URLs are decrypted")
+	}
+
+	if len(TrustedSignatures) > 0 {
+		return errors.New("Source URL encryption can't be used with IMGPROXY_TRUSTED_SIGNATURES, which pass a signature check for any URL")
+	}
+
+	if SetCanonicalHeader {
+		return errors.New("Source URL encryption can't be used with IMGPROXY_SET_CANONICAL_HEADER, which would put the decrypted URL in the response")
 	}
 
 	return nil

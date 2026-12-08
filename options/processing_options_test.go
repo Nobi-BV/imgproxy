@@ -140,6 +140,18 @@ func (s *ProcessingOptionsTestSuite) TestParseEncryptedURLTooShort() {
 	s.Require().Error(err)
 }
 
+func (s *ProcessingOptionsTestSuite) TestParseEncryptedURLWithFilename() {
+	s.setSourceURLEncryptionKey()
+	config.Base64URLIncludesFilename = true
+
+	path := "/size:100:100/enc/" + gemEncryptedSourceURL + "/puppy.jpg"
+	po, imageURL, err := ParsePath(path, make(http.Header))
+
+	s.Require().NoError(err)
+	s.Require().Equal("https://bucket.s3.eu-central-1.amazonaws.com/images/1/a.jpeg?X-Amz-Signature=abc&X-Amz-Expires=3600", imageURL)
+	s.Require().Equal(imagetype.PNG, po.Format)
+}
+
 func (s *ProcessingOptionsTestSuite) TestParsePlainURL() {
 	originURL := "http://images.dev/lorem/ipsum.jpg"
 	path := fmt.Sprintf("/size:100:100/plain/%s@png", originURL)
